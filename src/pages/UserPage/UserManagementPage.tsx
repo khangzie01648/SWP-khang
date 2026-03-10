@@ -12,6 +12,9 @@ const UserManagementPage = () => {
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+
+  // Search & Filter Logic from User Snippet
+  const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRole, setFilterRole] = useState<number | 'all'>('all');
   const [filterStore, setFilterStore] = useState<number | 'all'>('all');
@@ -24,10 +27,11 @@ const UserManagementPage = () => {
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [userToToggle, setUserToToggle] = useState<User | null>(null);
 
-  // PA3 Custom Dropdown states
+  // Dropdown UI States
   const [isRoleOpen, setIsRoleOpen] = useState(false);
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [isSortOpen, setIsSortOpen] = useState(false);
+
   const [formData, setFormData] = useState<UserCreateRequest | UserUpdateRequest>({
     user_code: '',
     username: '',
@@ -36,6 +40,14 @@ const UserManagementPage = () => {
     store_id: null,
     is_active: true,
   });
+
+  // Debounce search input (500ms logic from User Snippet)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchTerm(searchInput);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     loadUsers();
@@ -118,15 +130,12 @@ const UserManagementPage = () => {
         await userService.updateUser(editingUser.user_id, updateData);
       } else {
         const createData = { ...formData } as UserCreateRequest;
-
         const userCodePattern = /^USR-\d{4}$/;
         if (!createData.user_code || !userCodePattern.test(createData.user_code.toUpperCase())) {
           setError('User code must be in format USR-XXXX (e.g., USR-0001)');
           return;
         }
-
         createData.user_code = createData.user_code.toUpperCase();
-
         await userService.createUser(createData);
       }
 
@@ -197,12 +206,13 @@ const UserManagementPage = () => {
 
   const filteredAndSortedUsers = users
     .filter(user => {
+      const searchTermLower = searchTerm.toLowerCase();
       const matchesSearch = searchTerm === '' ||
-        user.user_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        getRoleName(user.role_id).toLowerCase().includes(searchTerm.toLowerCase()) ||
-        getStoreName(user.store_id).toLowerCase().includes(searchTerm.toLowerCase()) ||
-        getStoreAddress(user.store_id).toLowerCase().includes(searchTerm.toLowerCase());
+        user.user_code.toLowerCase().includes(searchTermLower) ||
+        user.username.toLowerCase().includes(searchTermLower) ||
+        getRoleName(user.role_id).toLowerCase().includes(searchTermLower) ||
+        getStoreName(user.store_id).toLowerCase().includes(searchTermLower) ||
+        getStoreAddress(user.store_id).toLowerCase().includes(searchTermLower);
 
       const matchesRole = filterRole === 'all' || user.role_id === filterRole;
       const matchesStore = filterStore === 'all' || user.store_id === filterStore;
@@ -211,538 +221,337 @@ const UserManagementPage = () => {
     })
     .sort((a, b) => {
       let compareValue = 0;
-
       switch (sortBy) {
-        case 'user_id':
-          compareValue = a.user_id - b.user_id;
-          break;
-        case 'username':
-          compareValue = a.username.localeCompare(b.username);
-          break;
-        case 'role_id':
-          compareValue = a.role_id - b.role_id;
-          break;
-        case 'store_id':
-          const storeNameA = getStoreName(a.store_id);
-          const storeNameB = getStoreName(b.store_id);
-          compareValue = storeNameA.localeCompare(storeNameB);
-          break;
+        case 'user_id': compareValue = a.user_id - b.user_id; break;
+        case 'username': compareValue = a.username.localeCompare(b.username); break;
+        case 'role_id': compareValue = a.role_id - b.role_id; break;
+        case 'store_id': compareValue = getStoreName(a.store_id).localeCompare(getStoreName(b.store_id)); break;
       }
-
       return sortOrder === 'asc' ? compareValue : -compareValue;
     });
 
+  const meteorVariables = {
+    '--meteor-bg': 'transparent',
+    '--meteor-head': '#2563eb', // Blue 600
+    '--meteor-tail-start': 'rgba(37, 99, 235, 0.7)',
+    '--meteor-tail-mid': 'rgba(6, 182, 212, 0.3)', // Cyan 500
+    '--meteor-tail-end': 'rgba(6, 182, 212, 0)',
+    '--star-color': 'rgba(148, 163, 184, 0.2)', // Slate 400
+  } as React.CSSProperties;
+
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen relative bg-[#020617] overflow-hidden">
-        <MeteorBackground />
+      <div className="flex justify-center items-center h-screen relative bg-sky-50 overflow-hidden">
+        <div className="absolute inset-0" style={meteorVariables}>
+          <MeteorBackground />
+        </div>
         <div className="text-center z-10 relative">
-          <div className="inline-block animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-cyan-400 mb-4 shadow-[0_0_20px_rgba(34,211,238,0.6)]"></div>
-          <div className="text-2xl font-black text-cyan-100 tracking-[0.2em] uppercase">Initializing Matrix...</div>
+          <div className="inline-block animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-sky-500 mb-4 shadow-[0_0_25px_rgba(37,99,235,0.2)]"></div>
+          <div className="text-2xl font-black text-sky-900 tracking-[0.2em] uppercase">Loading System...</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-screen overflow-hidden relative bg-[#020617] flex flex-col text-white font-sans">
-      <MeteorBackground />
-      <div className="flex-1 flex flex-col overflow-hidden relative z-10">
-        <div className="flex-1 flex flex-col px-12 pt-12 overflow-hidden space-y-8">
-          {/* Header Section */}
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-8 relative z-20">
-            <div className="animate-fade-in-down">
-              <h1 className="text-6xl font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-500 drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)] flex items-center">
-                <span className="mr-6 scale-125">👥</span>
-                User Management
-              </h1>
-              <p className="text-cyan-200/40 mt-3 text-sm font-medium uppercase tracking-[0.2em]">Manage system users and permissions</p>
-            </div>
-            <button
-              onClick={() => handleOpenModal()}
-              className="group relative bg-gradient-to-r from-cyan-600 to-blue-700 text-white px-8 py-4 rounded-2xl hover:from-cyan-500 hover:to-blue-600 font-bold shadow-[0_0_20px_rgba(8,145,178,0.3)] hover:shadow-[0_0_30px_rgba(8,145,178,0.5)] transform hover:-translate-y-1 transition-all duration-300 flex items-center overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-white/10 group-hover:bg-white/20 transition-colors"></div>
-              <FiPlus className="text-2xl mr-2 relative z-10" />
-              <span className="relative z-10">Create New User</span>
-            </button>
+    <div className="h-screen overflow-hidden relative bg-gradient-to-br from-[#f0f9ff] via-[#e8f4fd] to-[#f5fbff] flex flex-col text-slate-800 font-sans">
+      <div className="absolute inset-0 z-0 overflow-hidden" style={meteorVariables}>
+        <MeteorBackground />
+      </div>
+
+      <div className="flex-1 flex flex-col overflow-hidden relative z-10 px-12 pt-12">
+        {/* Header Section */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 animate-fade-in-down gap-6">
+          <div>
+            <h1 className="text-6xl font-black tracking-tighter text-slate-900 drop-shadow-[0_2px_10px_rgba(37,99,235,0.1)] flex items-center">
+              <span className="mr-6 scale-125 filter drop-shadow-[0_0_15px_rgba(37,99,235,0.2)]">👥</span>
+              User Management
+            </h1>
+            <p className="text-sky-600/60 mt-3 text-sm font-bold uppercase tracking-[0.2em] ml-1">Manage system users and permissions</p>
           </div>
+          <button
+            onClick={() => handleOpenModal()}
+            className="group relative bg-slate-900 text-white px-10 py-5 rounded-[1.5rem] hover:bg-slate-800 font-black shadow-[0_15px_30px_rgba(15,23,42,0.15)] transform hover:-translate-y-1.5 transition-all duration-300 flex items-center overflow-hidden active:scale-95"
+          >
+            <div className="absolute inset-0 bg-gradient-to-r from-sky-400/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+            <FiPlus className="text-2xl mr-3 relative z-10" />
+            <span className="relative z-10 tracking-widest uppercase text-xs font-black">Create New User</span>
+          </button>
+        </div>
 
-          {error && (
-            <div className="backdrop-blur-md bg-red-500/10 border border-red-500/50 text-red-200 px-6 py-4 rounded-2xl mb-8 flex items-center shadow-2xl animate-shake relative z-10">
-              <FiAlertTriangle className="text-2xl mr-4 text-red-400" />
-              <span className="font-medium tracking-wide">{error}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 relative z-10 transition-all">
-            <div className="group backdrop-blur-sm bg-white/[0.01] border border-white/5 rounded-3xl p-6 shadow-2xl hover:bg-white/[0.04] transition-all duration-300 border-b-2 border-b-cyan-500/20">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-cyan-200/40 text-[10px] font-black uppercase tracking-[0.3em]">Total Users</p>
-                  <p className="text-4xl font-black text-white mt-1 group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">{users.length}</p>
-                </div>
-                <div className="p-4 bg-cyan-500/[0.02] rounded-2xl group-hover:bg-cyan-500/[0.05] transition-colors">
-                  <FiUsers className="text-3xl text-cyan-400/50" />
-                </div>
-              </div>
-            </div>
-            <div className="group backdrop-blur-sm bg-white/[0.01] border border-white/5 rounded-3xl p-6 shadow-2xl hover:bg-white/[0.04] transition-all duration-300 border-b-2 border-b-emerald-500/20">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-emerald-200/40 text-[10px] font-black uppercase tracking-[0.3em]">Active Users</p>
-                  <p className="text-4xl font-black text-white mt-1 group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">{users.filter(u => u.is_active).length}</p>
-                </div>
-                <div className="p-4 bg-emerald-500/[0.02] rounded-2xl group-hover:bg-emerald-500/[0.05] transition-colors">
-                  <FiUserCheck className="text-3xl text-emerald-400/50" />
-                </div>
-              </div>
-            </div>
-            <div className="group backdrop-blur-sm bg-white/[0.01] border border-white/5 rounded-3xl p-6 shadow-2xl hover:bg-white/[0.04] transition-all duration-300 border-b-2 border-b-purple-500/20">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-purple-200/40 text-[10px] font-black uppercase tracking-[0.3em]">Admins</p>
-                  <p className="text-4xl font-black text-white mt-1 group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">{users.filter(u => u.role_id === 1).length}</p>
-                </div>
-                <div className="p-4 bg-purple-500/[0.02] rounded-2xl group-hover:bg-purple-500/[0.05] transition-colors">
-                  <FiShield className="text-3xl text-purple-400/50" />
-                </div>
-              </div>
-            </div>
-            <div className="group backdrop-blur-sm bg-white/[0.01] border border-white/5 rounded-3xl p-6 shadow-2xl hover:bg-white/[0.04] transition-all duration-300 border-b-2 border-b-amber-500/20">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-amber-200/40 text-[10px] font-black uppercase tracking-[0.3em]">Staff Members</p>
-                  <p className="text-4xl font-black text-white mt-1 group-hover:drop-shadow-[0_0_10px_rgba(255,255,255,0.3)] transition-all">{users.filter(u => u.role_id === 2 || u.role_id === 3).length}</p>
-                </div>
-                <div className="p-4 bg-amber-500/[0.02] rounded-2xl group-hover:bg-amber-500/[0.05] transition-colors">
-                  <FiBriefcase className="text-3xl text-amber-400/50" />
-                </div>
-              </div>
-            </div>
+        {error && (
+          <div className="backdrop-blur-sm bg-rose-500/5 border border-rose-500/20 text-rose-600 px-8 py-5 rounded-[2rem] mb-8 flex items-center shadow-lg animate-shake relative z-10 font-bold overflow-hidden">
+            <div className="absolute left-0 top-0 bottom-0 w-2 bg-rose-500"></div>
+            <FiAlertTriangle className="text-2xl mr-5" />
+            <span className="tracking-wide font-black uppercase text-xs">{error}</span>
           </div>
+        )}
 
-          <div className="flex-1 min-h-0 bg-transparent relative z-10 transition-all duration-700 flex flex-col overflow-hidden">
-            {/* Search and Filter Bar - High Energy Upgrade */}
-            <div className="p-10 relative">
-              <div className="absolute inset-0 bg-white/[0.01] border-b border-white/[0.05] backdrop-blur-md"></div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 relative z-10">
-                <div className="lg:col-span-2 group relative">
-                  <div className="absolute -inset-[1px] bg-gradient-to-r from-cyan-500/0 via-cyan-500/20 to-cyan-500/0 opacity-0 group-focus-within:opacity-100 transition-opacity duration-700 rounded-2xl blur-sm"></div>
-                  <div className="relative">
-                    <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400 group-focus-within:animate-pulse" />
-                    <input
-                      type="text"
-                      placeholder="Search by user code, username, role, store name, address..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full pl-12 pr-4 py-4 bg-black/40 border border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/40 focus:ring-0 transition-all text-white placeholder-white/20 font-sans text-sm tracking-wide"
-                    />
-                    {/* Scanning line effect */}
-                    <div className="absolute bottom-0 left-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent w-full opacity-0 group-focus-within:opacity-100 group-focus-within:animate-scan-fast"></div>
-                  </div>
+        {/* Stats Cards - Preservation of Labels */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10 relative z-10 font-sans">
+          {[
+            { label: 'Total Users', value: users.length, icon: FiUsers, color: 'sky' },
+            { label: 'Active Users', value: users.filter(u => u.is_active).length, icon: FiUserCheck, color: 'emerald' },
+            { label: 'Admins', value: users.filter(u => u.role_id === 1).length, icon: FiShield, color: 'indigo' },
+            { label: 'Staff Members', value: users.filter(u => u.role_id === 2 || u.role_id === 3).length, icon: FiBriefcase, color: 'amber' }
+          ].map((stat, i) => (
+            <div key={i} className="group backdrop-blur-[2px] bg-white/10 border border-white/60 rounded-[2.5rem] p-8 shadow-[0_4px_20px_rgba(37,99,235,0.03)] hover:bg-white/20 transition-all duration-500 overflow-hidden relative">
+              <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent"></div>
+              <div className="flex items-center justify-between relative z-10">
+                <div>
+                  <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.4em] mb-2">{stat.label}</p>
+                  <p className="text-5xl font-black text-slate-800 tracking-tighter">{stat.value}</p>
                 </div>
-                {/* ROLE DROPDOWN */}
-                <div className="relative group min-w-[180px]">
-                  <div
-                    onClick={() => setIsRoleOpen(!isRoleOpen)}
-                    className="w-full px-6 py-4 bg-black/40 border border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/40 transition-all text-white/60 font-sans text-sm tracking-wide flex items-center justify-between cursor-pointer hover:bg-white/[0.05] hover:text-white"
-                  >
-                    <span>{filterRole === 'all' ? 'All Roles' : filterRole === 1 ? 'Admin' : filterRole === 2 ? 'Central Staff' : 'Store Staff'}</span>
-                    <FiChevronDown className={`transition-transform duration-300 ${isRoleOpen ? 'rotate-180 text-cyan-400' : 'text-white/20'}`} />
-                  </div>
-
-                  {isRoleOpen && (
-                    <>
-                      <div className="fixed inset-0 z-30" onClick={() => setIsRoleOpen(false)} />
-                      <div className="absolute top-full left-0 w-full mt-2 bg-[#020617]/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden z-40 shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-2 duration-200">
-                        {[
-                          { val: 'all', label: 'All Roles' },
-                          { val: 1, label: 'Admin' },
-                          { val: 2, label: 'Central Staff' },
-                          { val: 3, label: 'Store Staff' }
-                        ].map((opt) => (
-                          <div
-                            key={opt.val}
-                            onClick={() => {
-                              setFilterRole(opt.val as any);
-                              setIsRoleOpen(false);
-                            }}
-                            className="px-6 py-4 hover:bg-cyan-500/10 hover:text-cyan-400 text-white/60 transition-colors cursor-pointer text-sm font-sans tracking-wide"
-                          >
-                            {opt.label}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                <div className={`p-5 bg-${stat.color}-500/5 rounded-[2rem] group-hover:scale-110 transition-all duration-500`}>
+                  <stat.icon className={`text-3xl text-${stat.color}-500/60`} />
                 </div>
+              </div>
+            </div>
+          ))}
+        </div>
 
-                {/* STORE DROPDOWN */}
-                <div className="relative group min-w-[200px]">
-                  <div
-                    onClick={() => setIsStoreOpen(!isStoreOpen)}
-                    className="w-full px-6 py-4 bg-black/40 border border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/40 transition-all text-white/60 font-sans text-sm tracking-wide flex items-center justify-between cursor-pointer hover:bg-white/[0.05] hover:text-white"
-                  >
-                    <span>{filterStore === 'all' ? 'All Stores' : stores.find(s => s.store_id === filterStore)?.store_name || 'Store'}</span>
-                    <FiChevronDown className={`transition-transform duration-300 ${isStoreOpen ? 'rotate-180 text-cyan-400' : 'text-white/20'}`} />
-                  </div>
+        {/* Search & Main Table - Following requested Naming strictly */}
+        <div className="backdrop-blur-[2px] bg-white/10 border border-white/60 rounded-[3rem] shadow-[0_15px_50px_rgba(37,99,235,0.02)] flex-1 flex flex-col overflow-hidden mb-12 relative z-10">
+          <div className="p-8 pb-4 flex flex-col lg:flex-row gap-6">
+            <div className="lg:col-span-2 group relative flex-1">
+              <div className="relative">
+                <FiSearch className="absolute left-6 top-1/2 -translate-y-1/2 text-sky-400" />
+                <input
+                  type="text"
+                  placeholder="Search by username, role, store name, address..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="w-full pl-16 pr-6 py-5 bg-white/20 border border-white/60 rounded-[2rem] focus:outline-none focus:bg-white/40 font-sans text-sm tracking-wide text-slate-700 placeholder-slate-400 transition-all"
+                />
+              </div>
+            </div>
 
-                  {isStoreOpen && (
-                    <>
-                      <div className="fixed inset-0 z-30" onClick={() => setIsStoreOpen(false)} />
-                      <div className="absolute top-full left-0 w-full mt-2 bg-[#020617]/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden z-40 shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-2 duration-200 max-h-64 overflow-y-auto custom-scrollbar">
+            <div className="flex flex-wrap gap-4">
+              {/* Dropdowns logic & Naming */}
+              <div className="relative group min-w-[180px]">
+                <div
+                  onClick={() => setIsRoleOpen(!isRoleOpen)}
+                  className="w-full px-8 py-5 bg-white/20 border border-white/60 rounded-[2rem] text-slate-500 font-sans text-xs font-black tracking-[0.2em] flex items-center justify-between cursor-pointer hover:bg-white/40 transition-all uppercase"
+                >
+                  <span>{filterRole === 'all' ? 'All Roles' : getRoleName(filterRole)}</span>
+                  <FiChevronDown className={`transition-transform duration-300 ${isRoleOpen ? 'rotate-180 text-sky-500' : 'text-slate-300'}`} />
+                </div>
+                {isRoleOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setIsRoleOpen(false)} />
+                    <div className="absolute top-[calc(100%+12px)] left-0 w-full bg-white/95 backdrop-blur-2xl border border-white rounded-[2rem] py-4 shadow-[0_20px_50px_rgba(0,0,0,0.08)] z-50 animate-in fade-in slide-in-from-top-4 duration-300">
+                      {['all', 1, 2, 3].map((role) => (
                         <div
-                          onClick={() => {
-                            setFilterStore('all');
-                            setIsStoreOpen(false);
-                          }}
-                          className="px-6 py-4 hover:bg-cyan-500/10 hover:text-cyan-400 text-white/60 transition-colors cursor-pointer text-sm font-sans tracking-wide"
+                          key={role}
+                          onClick={() => { setFilterRole(role as any); setIsRoleOpen(false); }}
+                          className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase transition-all"
                         >
-                          All Stores
+                          {role === 'all' ? 'All Roles' : getRoleName(role as number)}
                         </div>
-                        {stores.map(store => (
-                          <div
-                            key={store.store_id}
-                            onClick={() => {
-                              setFilterStore(store.store_id);
-                              setIsStoreOpen(false);
-                            }}
-                            className="px-6 py-4 hover:bg-cyan-500/10 hover:text-cyan-400 text-white/60 transition-colors cursor-pointer text-sm font-sans tracking-wide"
-                          >
-                            {store.store_name}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex gap-4">
-                  {/* SORT DROPDOWN */}
-                  <div className="relative group min-w-[180px]">
-                    <div
-                      onClick={() => setIsSortOpen(!isSortOpen)}
-                      className="w-full px-6 py-4 bg-black/40 border border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/40 transition-all text-white/60 font-sans text-sm tracking-wide flex items-center justify-between cursor-pointer hover:bg-white/[0.05] hover:text-white"
-                    >
-                      <span>{sortBy === 'user_id' ? 'Sort by ID' : sortBy === 'username' ? 'Sort by Name' : sortBy === 'role_id' ? 'Sort by Role' : 'Sort by Store'}</span>
-                      <FiChevronDown className={`transition-transform duration-300 ${isSortOpen ? 'rotate-180 text-cyan-400' : 'text-white/20'}`} />
+                      ))}
                     </div>
+                  </>
+                )}
+              </div>
 
-                    {isSortOpen && (
-                      <>
-                        <div className="fixed inset-0 z-30" onClick={() => setIsSortOpen(false)} />
-                        <div className="absolute top-full left-0 w-full mt-2 bg-[#020617]/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden z-40 shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-2 duration-200">
-                          {[
-                            { val: 'user_id', label: 'Sort by ID' },
-                            { val: 'username', label: 'Sort by Name' },
-                            { val: 'role_id', label: 'Sort by Role' },
-                            { val: 'store_id', label: 'Sort by Store' }
-                          ].map((opt) => (
-                            <div
-                              key={opt.val}
-                              onClick={() => {
-                                setSortBy(opt.val as any);
-                                setIsSortOpen(false);
-                              }}
-                              className="px-6 py-4 hover:bg-cyan-500/10 hover:text-cyan-400 text-white/60 transition-colors cursor-pointer text-sm font-sans tracking-wide"
-                            >
-                              {opt.label}
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                    className="w-16 h-full bg-cyan-500/10 border border-cyan-500/30 rounded-2xl hover:bg-cyan-500/20 hover:border-cyan-400 transition-all duration-500 flex items-center justify-center text-cyan-400 relative overflow-hidden group/sort"
-                  >
-                    <div className="absolute inset-0 bg-cyan-400/10 translate-y-full group-hover/sort:translate-y-0 transition-transform duration-500"></div>
-                    <span className={`text-xl relative z-10 transform transition-all duration-700 ${sortOrder === 'asc' ? '' : 'rotate-180'}`}>↓</span>
-                  </button>
+              <div className="relative group min-w-[200px]">
+                <div
+                  onClick={() => setIsStoreOpen(!isStoreOpen)}
+                  className="w-full px-8 py-5 bg-white/20 border border-white/60 rounded-[2rem] text-slate-500 font-sans text-xs font-black tracking-[0.2em] flex items-center justify-between cursor-pointer hover:bg-white/40 transition-all uppercase"
+                >
+                  <span>{filterStore === 'all' ? 'All Stores' : stores.find(s => s.store_id === filterStore)?.store_name}</span>
+                  <FiChevronDown className={`transition-transform duration-300 ${isStoreOpen ? 'rotate-180 text-sky-500' : 'text-slate-300'}`} />
                 </div>
+                {isStoreOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setIsStoreOpen(false)} />
+                    <div className="absolute top-[calc(100%+12px)] left-0 w-full bg-white/95 backdrop-blur-2xl border border-white rounded-[2rem] py-4 shadow-[0_20px_50px_rgba(0,0,0,0.08)] z-50 max-h-64 overflow-y-auto custom-scrollbar">
+                      <div onClick={() => { setFilterStore('all'); setIsStoreOpen(false); }} className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase transition-all">All Stores</div>
+                      {stores.map(s => (
+                        <div key={s.store_id} onClick={() => { setFilterStore(s.store_id); setIsStoreOpen(false); }} className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase transition-all">{s.store_name}</div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="relative group min-w-[150px]">
+                <div
+                  onClick={() => setIsSortOpen(!isSortOpen)}
+                  className="w-full px-8 py-5 bg-white/20 border border-white/60 rounded-[2rem] text-slate-500 font-sans text-xs font-black tracking-[0.2em] flex items-center justify-between cursor-pointer hover:bg-white/40 transition-all uppercase"
+                >
+                  <span>{sortOrder === 'asc' ? 'A-Z' : 'Z-A'}</span>
+                  <FiChevronDown className={`transition-transform duration-300 ${isSortOpen ? 'rotate-180 text-sky-500' : 'text-slate-300'}`} />
+                </div>
+                {isSortOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setIsSortOpen(false)} />
+                    <div className="absolute top-[calc(100%+12px)] left-0 w-full bg-white/95 backdrop-blur-2xl border border-white rounded-[2rem] py-4 shadow-[0_20px_50px_rgba(0,0,0,0.08)] z-50 overflow-hidden">
+                      <div onClick={() => { setSortBy('user_id'); setSortOrder('asc'); setIsSortOpen(false); }} className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase transition-all">By ID</div>
+                      <div onClick={() => { setSortBy('username'); setSortOrder('asc'); setIsSortOpen(false); }} className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase transition-all">By Username</div>
+                      <div onClick={() => { setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc'); setIsSortOpen(false); }} className="px-8 py-4 cursor-pointer hover:bg-sky-50 text-slate-500 hover:text-sky-600 font-black text-[10px] tracking-[0.3em] uppercase border-t border-slate-50">Toggle Sort</div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
+          </div>
 
-            <div className="flex-1 overflow-auto custom-scrollbar">
-              <table className="min-w-full">
-                <thead>
-                  <tr className="bg-white/[0.01]">
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">ID</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">User Code</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">Username</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">Role</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">Store</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">Status</th>
-                    <th className="px-10 py-6 text-left text-xs font-bold text-white/40 uppercase tracking-widest border-b border-white/[0.02]">Actions</th>
+          <div className="flex-1 overflow-auto custom-scrollbar px-6">
+            <table className="min-w-full border-separate border-spacing-y-4">
+              <thead>
+                <tr>
+                  {/* Strict Naming as per User Request */}
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">ID</th>
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Username</th>
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Role</th>
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Store Name</th>
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Store Address</th>
+                  <th className="px-8 py-3 text-left text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Status</th>
+                  <th className="px-8 py-3 text-center text-xs font-black text-slate-500 uppercase tracking-[0.2em]">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAndSortedUsers.map((user) => (
+                  <tr key={user.user_id} className="group transition-all duration-300">
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 rounded-l-[1.5rem] border-y border-l border-white/40 transition-all first:border-l-0">
+                      <span className="text-slate-500 font-mono text-sm font-bold">#{String(user.user_id).padStart(4, '0')}</span>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-white/40 transition-all">
+                      <div className="flex items-center">
+                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-200/50 transition-transform">
+                          {user.username.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="ml-5 flex flex-col">
+                          <span className="font-black text-slate-800 tracking-tight text-lg leading-tight">{user.username}</span>
+                          <span className="text-sky-600 text-[10px] font-black tracking-widest uppercase mt-1">Code: {user.user_code}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-white/40 transition-all">
+                      <div className={`px-4 py-1.5 rounded-full text-xs font-black tracking-wider uppercase border flex items-center w-fit ${user.role_id === 1 ? 'bg-rose-50 text-rose-500 border-rose-100/30' :
+                          user.role_id === 2 ? 'bg-sky-50 text-sky-600 border-sky-100/30' :
+                            'bg-emerald-50 text-emerald-600 border-emerald-100/30'
+                        }`}>
+                        {getRoleName(user.role_id)}
+                      </div>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-white/40 transition-all">
+                      <span className="text-slate-900 font-black text-sm tracking-tight">{getStoreName(user.store_id)}</span>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-white/40 transition-all">
+                      <span className="text-slate-500 text-xs font-bold tracking-tight truncate max-w-[200px] block">{getStoreAddress(user.store_id)}</span>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-white/40 transition-all">
+                      <button onClick={() => handleToggleStatusClick(user)} className={`px-5 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all hover:scale-105 uppercase ${user.is_active ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                        {user.is_active ? '✓ Active' : '✗ Inactive'}
+                      </button>
+                    </td>
+                    <td className="px-8 py-6 bg-white/10 group-hover:bg-white/30 border-y border-r border-white/40 rounded-r-[1.5rem] text-center transition-all last:border-r-0">
+                      <div className="flex items-center justify-center gap-3">
+                        <button onClick={() => handleOpenModal(user)} className="w-11 h-11 bg-white border border-slate-100 rounded-2xl flex items-center justify-center text-slate-400 hover:text-sky-500 hover:bg-sky-50 transition-all shadow-sm"><FiEdit2 /></button>
+                        <button onClick={() => handleDeleteClick(user)} className="w-11 h-11 bg-white border border-slate-100 rounded-2xl flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-all shadow-sm"><FiTrash2 /></button>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.01]">
-                  {filteredAndSortedUsers.map((user) => (
-                    <tr key={user.user_id} className="hover:bg-cyan-500/[0.02] transition-all duration-500 group/row">
-                      <td className="px-8 py-6 whitespace-nowrap">
-                        <span className="font-mono text-cyan-500/70 group-hover/row:text-cyan-400">#{String(user.user_id).padStart(4, '0')}</span>
-                      </td>
-                      <td className="px-8 py-6 whitespace-nowrap">
-                        <span className="font-black text-white tracking-widest bg-white/5 px-3 py-1.5 rounded-lg border border-white/10 group-hover/row:border-cyan-500/30 transition-colors">{user.user_code}</span>
-                      </td>
-                      <td className="px-8 py-6 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="w-11 h-11 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-2xl flex items-center justify-center text-white font-bold mr-4 shadow-lg group-hover/row:shadow-cyan-500/20 group-hover/row:scale-110 transition-all duration-300">
-                            {user.username.charAt(0).toUpperCase()}
-                          </div>
-                          <span className="font-bold text-white tracking-tight">{user.username}</span>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 whitespace-nowrap">
-                        <span className={`px-4 py-1.5 inline-flex text-xs font-black rounded-full border tracking-widest uppercase ${user.role_id === 1 ? 'bg-rose-500/10 text-rose-400 border-rose-500/30' :
-                          user.role_id === 2 ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' :
-                            'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                          }`}>
-                          {getRoleName(user.role_id)}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6">
-                        <div className="flex flex-col">
-                          <span className="text-white font-bold">{getStoreName(user.store_id)}</span>
-                          <span className="text-white/40 text-xs mt-1 max-w-[200px] truncate">{getStoreAddress(user.store_id)}</span>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 whitespace-nowrap">
-                        <button
-                          onClick={() => handleToggleStatusClick(user)}
-                          className={`relative px-4 py-1.5 inline-flex text-xs font-black rounded-full cursor-pointer transition-all duration-300 overflow-hidden group ${user.is_active ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                        >
-                          <span className={`absolute inset-0 opacity-20 ${user.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-                          <span className={`absolute inset-0 opacity-0 group-hover:opacity-40 transition-opacity ${user.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-                          <span className="relative z-10 tracking-[0.2em]">{user.is_active ? 'Active' : 'Inactive'}</span>
-                        </button>
-                      </td>
-                      <td className="px-8 py-6 whitespace-nowrap text-sm font-medium">
-                        <div className="flex gap-4">
-                          <button
-                            onClick={() => handleOpenModal(user)}
-                            className="p-2.5 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500 hover:text-white rounded-xl transition-all duration-300 shadow-sm"
-                            title="Edit User"
-                          >
-                            <FiEdit2 className="text-lg" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteClick(user)}
-                            className="p-2.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white rounded-xl transition-all duration-300 shadow-sm"
-                            title="Delete User"
-                          >
-                            <FiTrash2 className="text-lg" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {filteredAndSortedUsers.length === 0 && (
-                <div className="text-center py-24 bg-white/[0.02]">
-                  <div className="text-7xl mb-6 opacity-40">📭</div>
-                  <p className="text-cyan-200/50 text-xl font-medium tracking-wide">No users found</p>
-                </div>
-              )}
-            </div>
+                ))}
+              </tbody>
+            </table>
+            {filteredAndSortedUsers.length === 0 && (
+              <div className="text-center py-32">
+                <div className="text-8xl mb-6 opacity-20">📭</div>
+                <p className="text-slate-400 text-xl font-black tracking-widest uppercase">No users found</p>
+              </div>
+            )}
           </div>
-
-          {/* Footer Section */}
-          <div className="py-4 text-center border-t border-white/[0.02]">
-            <p className="text-[10px] text-white/20 font-medium tracking-[0.3em] uppercase">
-              © 2026 Central Kitchen Management. All rights reserved.
-            </p>
-          </div>
-
-          {/* Modal Overlay Components */}
-          {showModal && (
-            <div className="absolute inset-0 bg-[#020617]/80 backdrop-blur-xl flex items-center justify-center z-[100] p-4 animate-fade-in overflow-hidden">
-              <div className="bg-[#0f172a] border border-white/10 rounded-[2rem] shadow-[0_0_100px_rgba(34,211,238,0.15)] max-w-lg w-full transform transition-all animate-slide-up overflow-hidden">
-                {/* Modal Header */}
-                <div className="bg-gradient-to-r from-cyan-600 to-blue-700 text-white p-8 relative">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-3xl -mr-16 -mt-16"></div>
-                  <h2 className="text-3xl font-black flex items-center relative z-10 tracking-tight">
-                    {editingUser ? '✏️ Edit User' : '➕ Create New User'}
-                  </h2>
-                  <p className="text-cyan-100/60 mt-2 text-sm uppercase tracking-[0.2em] font-bold">Manage system users and permissions</p>
-                </div>
-
-                <div className="p-8">
-                  {error && (
-                    <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 px-5 py-4 rounded-2xl mb-6 flex items-center text-sm">
-                      <FiAlertTriangle className="text-xl mr-3 flex-shrink-0" />
-                      <span className="font-bold">{error}</span>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSubmit} className="space-y-6">
-                    <div className="group">
-                      <label className="block text-cyan-200/50 text-xs font-black uppercase tracking-[0.2em] mb-2.5 ml-1 transition-colors group-focus-within:text-cyan-400">
-                        User Code
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.user_code}
-                        onChange={(e) => setFormData({ ...formData, user_code: e.target.value.toUpperCase() })}
-                        className="w-full px-5 py-4 bg-black/40 border-2 border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all text-white font-sans tracking-wide placeholder-white/20"
-                        placeholder="e.g. USR-0001"
-                        required
-                        disabled={!!editingUser}
-                      />
-                    </div>
-
-                    <div className="group">
-                      <label className="block text-cyan-200/50 text-xs font-black uppercase tracking-[0.2em] mb-2.5 ml-1 transition-colors group-focus-within:text-cyan-400">
-                        Username
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.username}
-                        onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                        className="w-full px-5 py-4 bg-black/40 border-2 border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all text-white placeholder-white/20 font-bold"
-                        placeholder="Enter username"
-                        required
-                      />
-                    </div>
-
-                    <div className="group">
-                      <label className="block text-cyan-200/50 text-xs font-black uppercase tracking-[0.2em] mb-2.5 ml-1 transition-colors group-focus-within:text-cyan-400">
-                        Password {editingUser && <span className="opacity-50">(Leave blank to keep current)</span>}
-                      </label>
-                      <input
-                        type="password"
-                        value={formData.password}
-                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        className="w-full px-5 py-4 bg-black/40 border-2 border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all text-white placeholder-white/20"
-                        placeholder="••••••••••••"
-                        required={!editingUser}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                      <div className="group">
-                        <label className="block text-cyan-200/50 text-xs font-black uppercase tracking-[0.2em] mb-2.5 ml-1">
-                          Role
-                        </label>
-                        <select
-                          value={formData.role_id}
-                          onChange={(e) => setFormData({ ...formData, role_id: parseInt(e.target.value) })}
-                          className="w-full px-5 py-4 bg-black/40 border-2 border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all text-white appearance-none cursor-pointer font-bold"
-                          required
-                        >
-                          <option value={1} className="bg-[#0f172a]">Admin</option>
-                          <option value={2} className="bg-[#0f172a]">Central Staff</option>
-                          <option value={3} className="bg-[#0f172a]">Store Staff</option>
-                        </select>
-                      </div>
-
-                      <div className="group">
-                        <label className="block text-cyan-200/50 text-xs font-black uppercase tracking-[0.2em] mb-2.5 ml-1">
-                          Store
-                        </label>
-                        <select
-                          value={formData.store_id || ''}
-                          onChange={(e) => setFormData({
-                            ...formData,
-                            store_id: e.target.value ? parseInt(e.target.value) : null
-                          })}
-                          className="w-full px-5 py-4 bg-black/40 border-2 border-white/10 rounded-2xl focus:outline-none focus:border-cyan-500/50 focus:ring-4 focus:ring-cyan-500/10 transition-all text-white appearance-none cursor-pointer font-bold"
-                        >
-                          <option value="" className="bg-[#0f172a]">All Stores</option>
-                          {stores.map(store => (
-                            <option key={store.store_id} value={store.store_id} className="bg-[#0f172a]">
-                              {store.store_name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end space-x-4 pt-6">
-                      <button
-                        type="button"
-                        onClick={handleCloseModal}
-                        className="px-8 py-4 border-2 border-white/10 text-white/60 rounded-2xl hover:bg-white/5 font-black uppercase tracking-[0.2em] text-xs transition-all duration-300"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-8 py-4 bg-gradient-to-r from-cyan-600 to-blue-700 text-white rounded-2xl hover:from-cyan-500 hover:to-blue-600 font-black uppercase tracking-[0.2em] text-xs shadow-lg shadow-cyan-900/40 transform hover:-translate-y-1 transition-all duration-300"
-                      >
-                        {editingUser ? 'Update' : 'Create'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Delete Confirmation Modal */}
-          {showDeleteModal && userToDelete && (
-            <div className="absolute inset-0 bg-[#020617]/90 backdrop-blur-2xl flex items-center justify-center z-[110] p-4 animate-fade-in overflow-hidden">
-              <div className="bg-[#1a0b0b] border border-rose-500/30 rounded-[2.5rem] shadow-[0_0_100px_rgba(244,63,94,0.1)] max-w-md w-full p-10 transform animate-slide-up text-center border-b-4 border-b-rose-500">
-                <div className="w-24 h-24 bg-rose-500/20 rounded-full flex items-center justify-center mx-auto mb-8 animate-pulse">
-                  <FiTrash2 className="text-5xl text-rose-500" />
-                </div>
-                <h3 className="text-3xl font-black text-white mb-4 tracking-tighter">Delete User?</h3>
-                <p className="text-rose-200/40 text-sm font-medium leading-relaxed mb-10 px-4">
-                  Are you sure you want to delete <span className="text-rose-400 font-bold">"{userToDelete.username}"</span>? This action cannot be undone.
-                </p>
-                <div className="flex gap-4">
-                  <button
-                    onClick={() => setShowDeleteModal(false)}
-                    className="flex-1 py-5 bg-white/5 hover:bg-white/10 text-white font-black uppercase tracking-[0.2em] text-[10px] rounded-2xl transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={confirmDelete}
-                    className="flex-1 py-5 bg-gradient-to-r from-rose-600 to-rose-800 hover:from-rose-500 hover:to-rose-700 text-white font-black uppercase tracking-[0.2em] text-[10px] rounded-2xl shadow-xl shadow-rose-900/40 transition-all font-sans"
-                  >
-                    Delete User
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Status Toggle Modal */}
-          {showStatusModal && userToToggle && (
-            <div className="absolute inset-0 bg-[#020617]/90 backdrop-blur-2xl flex items-center justify-center z-[110] p-4 animate-fade-in overflow-hidden">
-              <div className="bg-[#0b1a13] border border-cyan-500/30 rounded-[2.5rem] shadow-[0_0_100px_rgba(34,211,238,0.1)] max-w-md w-full p-10 transform animate-slide-up text-center border-b-4 border-b-cyan-500">
-                <div className="w-24 h-24 bg-cyan-500/20 rounded-full flex items-center justify-center mx-auto mb-8 animate-pulse">
-                  <FiAlertTriangle className="text-5xl text-cyan-500" />
-                </div>
-                <h3 className="text-3xl font-black text-white mb-4 tracking-tighter">Update Status?</h3>
-                <p className="text-cyan-200/40 text-sm font-medium leading-relaxed mb-10 px-4">
-                  Are you sure you want to <span className="text-cyan-400 font-bold">{userToToggle.is_active ? 'deactivate' : 'activate'}</span> user <span className="text-white">"{userToToggle.username}"</span>?
-                </p>
-                <div className="flex gap-4">
-                  <button
-                    onClick={() => setShowStatusModal(false)}
-                    className="flex-1 py-5 bg-white/5 hover:bg-white/10 text-white font-black uppercase tracking-[0.2em] text-[10px] rounded-2xl transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={confirmToggleStatus}
-                    className="flex-1 py-5 bg-gradient-to-r from-cyan-600 to-blue-700 hover:from-cyan-500 hover:to-blue-600 text-white font-black uppercase tracking-[0.2em] text-[10px] rounded-2xl shadow-xl shadow-cyan-900/40 transition-all font-sans"
-                  >
-                    Confirm Change
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </div>
+
+      {showModal && (
+        <div className="fixed inset-0 bg-slate-900/10 backdrop-blur-md flex items-center justify-center z-[150] p-6 animate-fade-in">
+          <div className="bg-white/95 border border-white rounded-[3rem] shadow-[0_50px_100px_rgba(0,0,0,0.1)] max-w-2xl w-full transform animate-slide-up overflow-hidden">
+            <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-10 relative">
+              <div className="absolute top-0 right-0 w-64 h-64 bg-sky-400/10 rounded-full blur-3xl -mr-32 -mt-32"></div>
+              <h2 className="text-4xl font-black tracking-tighter relative z-10">{editingUser ? '✏️ Edit User' : '➕ Create New User'}</h2>
+              <p className="text-sky-400/50 mt-3 text-sm uppercase tracking-[0.3em] font-black relative z-10">Configure system access parameters</p>
+            </div>
+            <div className="p-10">
+              <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                <div className="space-y-8">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mb-4 ml-1">User Code</label>
+                    <input type="text" value={formData.user_code} onChange={(e) => setFormData({ ...formData, user_code: e.target.value.toUpperCase() })} className="w-full px-6 py-5 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:border-sky-500/50 focus:bg-white text-slate-700 font-mono font-bold transition-all disabled:opacity-50" placeholder="USR-XXXX" disabled={!!editingUser} required />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mb-4 ml-1">Username</label>
+                    <input type="text" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} className="w-full px-6 py-5 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:border-sky-500/50 focus:bg-white text-slate-700 font-bold transition-all" placeholder="Enter username" required />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mb-4 ml-1">Password {editingUser && <span className="text-[8px] text-slate-400 ml-2">(leave blank to keep current)</span>}</label>
+                    <input type="password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-6 py-5 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:border-sky-500/50 focus:bg-white text-slate-700 transition-all font-mono" placeholder="••••••••••••" required={!editingUser} />
+                  </div>
+                </div>
+                <div className="space-y-8">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mb-4 ml-1">Role</label>
+                    <div className="relative">
+                      <select value={formData.role_id} onChange={(e) => setFormData({ ...formData, role_id: parseInt(e.target.value) })} className="w-full px-6 py-5 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:border-sky-500/50 focus:bg-white text-slate-700 font-black appearance-none cursor-pointer tracking-wider">
+                        <option value={1}>👑 Admin</option>
+                        <option value={2}>💼 Central Staff</option>
+                        <option value={3}>👤 Store Staff</option>
+                      </select>
+                      <FiChevronDown className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mb-4 ml-1">Store Name</label>
+                    <div className="relative">
+                      <select value={formData.store_id || ''} onChange={(e) => setFormData({ ...formData, store_id: e.target.value ? parseInt(e.target.value) : null })} className="w-full px-6 py-5 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:outline-none focus:border-sky-500/50 focus:bg-white text-slate-700 font-black appearance-none cursor-pointer tracking-wider">
+                        <option value="">No Store</option>
+                        {stores.map(s => <option key={s.store_id} value={s.store_id}>{s.store_name.toUpperCase()}</option>)}
+                      </select>
+                      <FiChevronDown className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-5 pt-10">
+                    <button type="button" onClick={handleCloseModal} className="px-10 py-5 text-slate-400 font-black uppercase text-[10px] tracking-[0.3em] hover:bg-slate-50 rounded-2xl transition-all">Cancel</button>
+                    <button type="submit" className="px-10 py-5 bg-slate-900 text-white rounded-2xl font-black uppercase text-[10px] tracking-[0.3em] hover:bg-slate-800 shadow-xl shadow-slate-200 transition-all active:scale-95">Complete</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modals - Naming Adjusted */}
+      {showDeleteModal && userToDelete && (
+        <div className="fixed inset-0 bg-slate-900/10 backdrop-blur-md flex items-center justify-center z-[200] p-6">
+          <div className="bg-white/95 border border-rose-100 rounded-[3rem] shadow-[0_50px_100px_rgba(244,63,94,0.1)] max-w-md w-full p-12 text-center border-b-[8px] border-b-rose-500 animate-slide-up">
+            <div className="w-24 h-24 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-10 shadow-lg shadow-rose-100"><FiTrash2 className="text-4xl text-rose-500" /></div>
+            <h3 className="text-4xl font-black text-slate-900 mb-4 tracking-tighter">Delete User</h3>
+            <p className="text-slate-400 text-sm font-bold mb-10 px-6">Are you sure you want to delete user <span className="text-rose-500">"{userToDelete.username}"</span>? This action cannot be undone.</p>
+            <div className="flex gap-5">
+              <button onClick={() => setShowDeleteModal(false)} className="flex-1 py-5 bg-slate-50 text-slate-400 font-black uppercase text-[10px] rounded-[1.5rem] tracking-[0.3em] hover:bg-slate-100 transition-all">Cancel</button>
+              <button onClick={confirmDelete} className="flex-1 py-5 bg-rose-600 text-white font-black uppercase text-[10px] rounded-[1.5rem] shadow-xl shadow-rose-200 tracking-[0.3em] hover:bg-rose-700 transition-all active:scale-95">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showStatusModal && userToToggle && (
+        <div className="fixed inset-0 bg-sky-900/10 backdrop-blur-md flex items-center justify-center z-[200] p-6">
+          <div className="bg-white/95 border border-sky-100 rounded-[3rem] shadow-[0_50px_100px_rgba(14,165,233,0.1)] max-w-md w-full p-12 text-center border-b-[8px] border-b-sky-500 animate-slide-up">
+            <div className="w-24 h-24 bg-sky-50 rounded-full flex items-center justify-center mx-auto mb-10 shadow-lg shadow-sky-100"><FiAlertTriangle className="text-4xl text-sky-500" /></div>
+            <h3 className="text-4xl font-black text-slate-900 mb-4 tracking-tighter">Update status</h3>
+            <p className="text-slate-400 text-sm font-bold mb-10 px-6">Are you sure you want to {userToToggle.is_active ? 'deactivate' : 'activate'} user <span className="text-sky-600">"{userToToggle.username}"</span>?</p>
+            <div className="flex gap-5">
+              <button onClick={() => setShowStatusModal(false)} className="flex-1 py-5 bg-slate-50 text-slate-400 font-black uppercase text-[10px] rounded-[1.5rem] tracking-[0.3em] hover:bg-slate-100 transition-all">Cancel</button>
+              <button onClick={confirmToggleStatus} className="flex-1 py-5 bg-sky-600 text-white font-black uppercase text-[10px] rounded-[1.5rem] shadow-xl shadow-sky-200 tracking-[0.3em] hover:bg-sky-700 transition-all active:scale-95">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
